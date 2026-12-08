@@ -462,6 +462,15 @@ body {
   color: var(--text) !important;
 }
 
+/* Help Text */
+.help-text {
+  display: block;
+  font-size: 11px;
+  color: var(--text-light);
+  margin-top: 4px;
+  font-style: italic;
+}
+
 /* Invoice */
 .invoice-section {
   display: flex;

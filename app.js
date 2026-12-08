@@ -443,6 +443,73 @@ function copyFromMap() {
   showToast("Coordinates copied!", "success");
 }
 
+// ============================================================
+// 🔗 GOOGLE MAPS LINK PARSER
+// ============================================================
+let currentMapsLink = "";
+
+function parseMapsLink() {
+  const linkInput = document.getElementById("mapsLink");
+  const link = linkInput.value.trim();
+
+  if (!link) {
+    currentMapsLink = "";
+    return;
+  }
+
+  currentMapsLink = link;
+
+  // Try to extract coordinates from various Google Maps URL formats
+  let lat = null;
+  let lng = null;
+
+  // Format 1: ?q=lat,lng or ?destination=lat,lng
+  const coordMatch = link.match(/(?:q|destination|center)=(-?\d+\.?\d*),(-?\d+\.?\d*)/);
+  if (coordMatch) {
+    lat = parseFloat(coordMatch[1]);
+    lng = parseFloat(coordMatch[2]);
+  }
+
+  // Format 2: /@lat,lng,zoom
+  if (lat === null) {
+    const atMatch = link.match(/@(-?\d+\.?\d*),(-?\d+\.?\d*)/);
+    if (atMatch) {
+      lat = parseFloat(atMatch[1]);
+      lng = parseFloat(atMatch[2]);
+    }
+  }
+
+  // Format 3: !3d lat !4d lng
+  if (lat === null) {
+    const dMatch = link.match(/!3d(-?\d+\.?\d*)!4d(-?\d+\.?\d*)/);
+    if (dMatch) {
+      lat = parseFloat(dMatch[1]);
+      lng = parseFloat(dMatch[2]);
+    }
+  }
+
+  // If coordinates found, update location
+  if (lat !== null && lng !== null && !isNaN(lat) && !isNaN(lng)) {
+    selectedLat = lat;
+    selectedLng = lng;
+
+    // Update manual inputs
+    document.getElementById("manualLat").value = lat.toFixed(6);
+    document.getElementById("manualLng").value = lng.toFixed(6);
+
+    // Update map pin
+    setPickerPin(lat, lng);
+
+    showToast("📍 Location extracted from link!", "success");
+  } else {
+    showToast("⚠️ Link saved, but couldn't extract coordinates. Enter manually.", "error");
+  }
+}
+
+function getMapsLink() {
+  return currentMapsLink;
+}
+
 function useCurrentLocation() {
   if (!navigator.geolocation) {
     showToast("Geolocation not supported", "error");
@@ -520,14 +587,15 @@ async function saveCompany(event) {
   const phone = document.getElementById("companyPhone").value.trim();
   const landmark = document.getElementById("companyLandmark").value.trim();
   const notes = document.getElementById("companyNotes").value.trim();
+  const mapsLink = document.getElementById("mapsLink").value.trim();
 
   if (!name) {
     showToast("Company name is required!", "error");
     return;
   }
 
-  if (selectedLat === null || selectedLng === null) {
-    showToast("Please set location on map!", "error");
+  if (selectedLat === null && selectedLng === null && !mapsLink) {
+    showToast("Please set location (map, GPS, manual, or link)!", "error");
     return;
   }
 
@@ -542,8 +610,9 @@ async function saveCompany(event) {
       phone,
       landmark,
       notes,
-      lat: selectedLat,
-      lng: selectedLng,
+      lat: selectedLat || 0,
+      lng: selectedLng || 0,
+      mapsLink: mapsLink || "",
     };
 
     if (editingId) {
@@ -573,9 +642,11 @@ function clearForm() {
   document.getElementById("formTitle").textContent = "📍 Save New Company";
   document.getElementById("manualLat").value = "";
   document.getElementById("manualLng").value = "";
+  document.getElementById("mapsLink").value = "";
   invoiceFile = null;
   selectedLat = null;
   selectedLng = null;
+  currentMapsLink = "";
   document.getElementById("latDisplay").textContent = "Lat: --";
   document.getElementById("lngDisplay").textContent = "Lng: --";
   if (pickerMarker) {
@@ -670,7 +741,7 @@ function displayCompanyList(list, container) {
         </div>
       </div>
       <div class="company-actions">
-        <button class="btn-navigate" onclick="event.stopPropagation(); navigateTo(${c.lat}, ${c.lng}, ${c.id})">
+        <button class="btn-navigate" onclick="event.stopPropagation(); navigateTo(${c.lat}, ${c.lng}, ${c.id}, '${c.mapsLink || ''}')">
           🧭 Navigate
         </button>
       </div>
@@ -702,7 +773,7 @@ function renderRecentList() {
         <p>Last visited: ${formatDate(c.lastVisited)}</p>
       </div>
       <div class="company-actions">
-        <button class="btn-navigate" onclick="event.stopPropagation(); navigateTo(${c.lat}, ${c.lng}, ${c.id})">
+        <button class="btn-navigate" onclick="event.stopPropagation(); navigateTo(${c.lat}, ${c.lng}, ${c.id}, '${c.mapsLink || ''}')">
           🧭 Go
         </button>
       </div>
@@ -789,12 +860,19 @@ function initFullMap() {
 // ============================================================
 // 🧭 NAVIGATION
 // ============================================================
-function navigateTo(lat, lng, companyId) {
+function navigateTo(lat, lng, companyId, mapsLink) {
   if (companyId) {
     updateVisit(companyId);
   }
-  const url = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
-  window.open(url, "_blank");
+
+  // Use saved maps link if available
+  if (mapsLink) {
+    window.open(mapsLink, "_blank");
+  } else {
+    // Fallback to coordinates
+    const url = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
+    window.open(url, "_blank");
+  }
 }
 
 // ============================================================
@@ -842,8 +920,22 @@ async function showDetail(id) {
       </div>` : ""}
 
     <div class="detail-section">
-      <h3>📍 Coordinates</h3>
-      <p>${c.lat.toFixed(6)}, ${c.lng.toFixed(6)}</p>
+      <h3>📍 Location</h3>
+      ${c.mapsLink ? `
+        <p style="word-break: break-all;">${escapeHtml(c.mapsLink)}</p>
+        <button onclick="copyToClipboard('${c.mapsLink}')" style="
+          margin-top: 6px;
+          padding: 4px 10px;
+          background: #e8f0fe;
+          color: #1a73e8;
+          border: none;
+          border-radius: 4px;
+          font-size: 12px;
+          cursor: pointer;
+        ">📋 Copy Link</button>
+      ` : `
+        <p>${c.lat.toFixed(6)}, ${c.lng.toFixed(6)}</p>
+      `}
     </div>
 
     <div class="detail-section">
@@ -852,7 +944,7 @@ async function showDetail(id) {
     </div>
 
     <div class="detail-actions">
-      <button class="btn-navigate-full" onclick="navigateTo(${c.lat}, ${c.lng}, ${c.id}); closeModal();">
+      <button class="btn-navigate-full" onclick="navigateTo(${c.lat}, ${c.lng}, ${c.id}, '${c.mapsLink || ''}'); closeModal();">
         🧭 Navigate
       </button>
       <button class="btn-edit" onclick="editCompany(${c.id})">
@@ -890,6 +982,12 @@ async function editCompany(id) {
   document.getElementById("companyPhone").value = c.phone || "";
   document.getElementById("companyLandmark").value = c.landmark || "";
   document.getElementById("companyNotes").value = c.notes || "";
+
+  // Fill maps link
+  if (c.mapsLink) {
+    document.getElementById("mapsLink").value = c.mapsLink;
+    currentMapsLink = c.mapsLink;
+  }
 
   setPickerPin(c.lat, c.lng);
 
@@ -944,6 +1042,7 @@ async function exportData() {
       notes: c.notes,
       lat: c.lat,
       lng: c.lng,
+      mapsLink: c.mapsLink || "",
       visitCount: c.visitCount,
       invoiceDataUrl: c.invoiceDataUrl || null,
       createdAt: c.createdAt,
@@ -994,6 +1093,7 @@ async function importData(event) {
             notes: item.notes || "",
             lat: item.lat,
             lng: item.lng,
+            mapsLink: item.mapsLink || "",
           },
           invoiceBlob
         );
@@ -1062,6 +1162,21 @@ function showToast(message, type = "") {
   setTimeout(() => {
     toast.classList.add("hidden");
   }, 3000);
+}
+
+function copyToClipboard(text) {
+  navigator.clipboard.writeText(text).then(() => {
+    showToast("📋 Link copied!", "success");
+  }).catch(() => {
+    // Fallback for older browsers
+    const textarea = document.createElement("textarea");
+    textarea.value = text;
+    document.body.appendChild(textarea);
+    textarea.select();
+    document.execCommand("copy");
+    document.body.removeChild(textarea);
+    showToast("📋 Link copied!", "success");
+  });
 }
 
 function escapeHtml(text) {
