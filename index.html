@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>VRL Delivery - Saved Locations</title>
+  <meta name="description" content="Save company locations with details and invoice images" />
+  <meta name="theme-color" content="#1a73e8" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="VRL Delivery" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
+  <link rel="stylesheet" href="styles.css" />
+  <!-- Google Maps (loads async, app works without it) -->
+  <script>
+    // Check if Google Maps loads
+    window.googleMapsLoaded = false;
+    window.initGoogleMaps = function() {
+      window.googleMapsLoaded = true;
+      document.dispatchEvent(new Event('googleMapsReady'));
+    };
+    var gmapsScript = document.createElement('script');
+    gmapsScript.src = 'https://maps.googleapis.com/maps/api/js?key=YOUR_GOOGLE_MAPS_API_KEY&callback=initGoogleMaps';
+    gmapsScript.async = true;
+    gmapsScript.onerror = function() {
+      console.warn('Google Maps failed to load - manual entry still works');
+      document.dispatchEvent(new Event('googleMapsFailed'));
+    };
+    document.head.appendChild(gmapsScript);
+  </script>
+</head>
+<body>
+
+  <!-- ===== HEADER ===== -->
+  <header class="header">
+    <div class="header-left">
+      <span class="logo">🚛</span>
+      <h1>VRL Delivery</h1>
+    </div>
+    <div class="header-right">
+      <span id="connectionStatus" class="status-dot online" title="Local Storage"></span>
+    </div>
+  </header>
+
+  <!-- ===== TAB NAVIGATION ===== -->
+  <nav class="tab-nav">
+    <button class="tab-btn active" data-tab="home">🏠 Home</button>
+    <button class="tab-btn" data-tab="companies">📒 Companies</button>
+    <button class="tab-btn" data-tab="map">🗺️ Map</button>
+    <button class="tab-btn" data-tab="add">➕ Add New</button>
+  </nav>
+
+  <!-- ===== HOME TAB ===== -->
+  <section id="home" class="tab-content active">
+    <div class="home-stats">
+      <div class="stat-card">
+        <span class="stat-number" id="totalCompanies">0</span>
+        <span class="stat-label">Saved Companies</span>
+      </div>
+      <div class="stat-card">
+        <span class="stat-number" id="totalInvoices">0</span>
+        <span class="stat-label">Invoices</span>
+      </div>
+      <div class="stat-card">
+        <span class="stat-number" id="recentVisits">0</span>
+        <span class="stat-label">Recent Visits</span>
+      </div>
+    </div>
+
+    <div class="home-search">
+      <input type="text" id="homeSearch" placeholder="🔍 Search company by name..." />
+    </div>
+
+    <div class="quick-actions">
+      <h2>Quick Actions</h2>
+      <div class="action-grid">
+        <button class="action-btn" onclick="switchTab('add')">
+          <span>➕</span>
+          <p>Add Company</p>
+        </button>
+        <button class="action-btn" onclick="switchTab('map')">
+          <span>🗺️</span>
+          <p>View Map</p>
+        </button>
+        <button class="action-btn" onclick="exportData()">
+          <span>💾</span>
+          <p>Export Data</p>
+        </button>
+        <button class="action-btn" onclick="document.getElementById('importFile').click()">
+          <span>📂</span>
+          <p>Import Data</p>
+        </button>
+        <input type="file" id="importFile" accept=".json" style="display:none" onchange="importData(event)" />
+      </div>
+    </div>
+
+    <div class="recent-section">
+      <h2>Recently Visited</h2>
+      <div id="recentList" class="company-list">
+        <p class="empty-msg">No visits yet. Add your first company!</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== COMPANIES TAB ===== -->
+  <section id="companies" class="tab-content">
+    <div class="search-bar">
+      <input type="text" id="companySearch" placeholder="🔍 Search companies..." oninput="renderCompanies()" />
+      <select id="sortSelect" onchange="renderCompanies()">
+        <option value="recent">Recent First</option>
+        <option value="nearest">Nearest First</option>
+        <option value="alphabetical">A → Z</option>
+      </select>
+    </div>
+    <div id="companyList" class="company-list">
+      <p class="empty-msg">Loading...</p>
+    </div>
+  </section>
+
+  <!-- ===== MAP TAB ===== -->
+  <section id="map" class="tab-content">
+    <div id="fullMap" class="full-map"></div>
+  </section>
+
+  <!-- ===== ADD NEW COMPANY TAB ===== -->
+  <section id="add" class="tab-content">
+    <div class="form-container">
+      <h2 id="formTitle">📍 Save New Company</h2>
+
+      <form id="companyForm" onsubmit="saveCompany(event)">
+        <!-- Map Picker -->
+        <div class="form-group">
+          <label>📍 Location (tap map to set pin)</label>
+          <div id="pickerMap" class="picker-map"></div>
+          <div class="coords-display">
+            <span id="latDisplay">Lat: --</span>
+            <span id="lngDisplay">Lng: --</span>
+            <button type="button" class="btn-small" onclick="useCurrentLocation()">📍 Use My Location</button>
+          </div>
+        </div>
+
+        <!-- Manual Entry -->
+        <div class="form-group">
+          <label>✍️ Or Enter Location Manually</label>
+          <div class="manual-coords">
+            <div class="coord-input">
+              <label>Latitude</label>
+              <input type="number" id="manualLat" step="any" placeholder="e.g., 12.9716" oninput="manualLocationChange()" />
+            </div>
+            <div class="coord-input">
+              <label>Longitude</label>
+              <input type="number" id="manualLng" step="any" placeholder="e.g., 77.5946" oninput="manualLocationChange()" />
+            </div>
+          </div>
+          <div class="manual-actions">
+            <button type="button" class="btn-small" onclick="applyManualLocation()">📍 Apply to Map</button>
+            <button type="button" class="btn-small btn-copy" onclick="copyFromMap()">📋 Copy from Map</button>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>🏢 Company Name *</label>
+          <input type="text" id="companyName" required placeholder="e.g., ABC Industries" />
+        </div>
+
+        <div class="form-group">
+          <label>🏠 Address</label>
+          <textarea id="companyAddress" rows="2" placeholder="Full address..."></textarea>
+        </div>
+
+        <div class="form-group">
+          <label>📞 Contact Number</label>
+          <input type="tel" id="companyPhone" placeholder="e.g., 9876543210" />
+        </div>
+
+        <div class="form-group">
+          <label>🪧 Landmark / Directions</label>
+          <input type="text" id="companyLandmark" placeholder='e.g., Gate 2, behind petrol pump' />
+        </div>
+
+        <div class="form-group">
+          <label>📝 Description / Notes</label>
+          <textarea id="companyNotes" rows="3" placeholder="Delivery instructions, person to meet, timing..."></textarea>
+        </div>
+
+        <!-- Invoice Image -->
+        <div class="form-group">
+          <label>🧾 Invoice Image</label>
+          <div class="invoice-section">
+            <input type="file" id="invoiceInput" accept="image/*" capture="camera" onchange="previewInvoice(event)" />
+            <label for="invoiceInput" class="invoice-label">
+              📸 Capture / Choose Invoice
+            </label>
+            <div id="invoicePreview" class="invoice-preview hidden">
+              <img id="invoiceImg" src="" alt="Invoice" />
+              <button type="button" class="btn-remove" onclick="removeInvoice()">✕ Remove</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn-primary" id="saveBtn">💾 Save Company</button>
+          <button type="button" class="btn-secondary" onclick="clearForm()">🗑️ Clear</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- ===== COMPANY DETAIL MODAL ===== -->
+  <div id="detailModal" class="modal hidden">
+    <div class="modal-content">
+      <button class="modal-close" onclick="closeModal()">✕</button>
+      <div id="detailBody"></div>
+    </div>
+  </div>
+
+  <!-- ===== TOAST NOTIFICATION ===== -->
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- ===== JAVASCRIPT ===== -->
+  <script src="app.js"></script>
+
+  <!-- ===== PWA SERVICE WORKER ===== -->
+  <script>
+    // Register Service Worker
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./service-worker.js')
+          .then(registration => {
+            console.log('✅ Service Worker registered:', registration.scope);
+          })
+          .catch(error => {
+            console.log('❌ Service Worker registration failed:', error);
+          });
+      });
+    }
+
+    // Show install prompt
+    let deferredPrompt;
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+
+      // Show custom install button
+      showInstallButton();
+    });
+
+    function showInstallButton() {
+      // Check if already installed
+      if (window.matchMedia('(display-mode: standalone)').matches) return;
+
+      const installDiv = document.createElement('div');
+      installDiv.id = 'installPrompt';
+      installDiv.innerHTML = `
+        <div style="
+          position: fixed;
+          bottom: 20px;
+          left: 20px;
+          right: 20px;
+          background: #1a73e8;
+          color: white;
+          padding: 16px;
+          border-radius: 12px;
+          box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+          z-index: 9999;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+        ">
+          <div>
+            <strong>📱 Install App</strong>
+            <p style="margin: 4px 0 0; font-size: 12px; opacity: 0.9;">Add to home screen for quick access</p>
+          </div>
+          <div style="display: flex; gap: 8px;">
+            <button onclick="installApp()" style="
+              background: white;
+              color: #1a73e8;
+              border: none;
+              padding: 8px 16px;
+              border-radius: 6px;
+              font-weight: bold;
+              cursor: pointer;
+            ">Install</button>
+            <button onclick="this.parentElement.parentElement.parentElement.remove()" style="
+              background: rgba(255,255,255,0.2);
+              color: white;
+              border: none;
+              padding: 8px 12px;
+              border-radius: 6px;
+              cursor: pointer;
+            ">✕</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(installDiv);
+    }
+
+    function installApp() {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      deferredPrompt.userChoice.then((choice) => {
+        if (choice.outcome === 'accepted') {
+          console.log('✅ App installed');
+        }
+        deferredPrompt = null;
+        const btn = document.getElementById('installPrompt');
+        if (btn) btn.remove();
+      });
+    }
+
+    // Handle app installed
+    window.addEventListener('appinstalled', () => {
+      console.log('✅ App was installed');
+      const btn = document.getElementById('installPrompt');
+      if (btn) btn.remove();
+    });
+  </script>
+</body>
+</html>

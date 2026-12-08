@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Generate App Icons</title>
+  <style>
+    body { font-family: Arial; padding: 20px; background: #f5f7fa; }
+    .icon-preview { display: inline-block; margin: 10px; text-align: center; }
+    canvas { border: 1px solid #ddd; border-radius: 20px; }
+    button { padding: 12px 24px; font-size: 16px; cursor: pointer; background: #1a73e8; color: white; border: none; border-radius: 8px; margin: 10px; }
+    button:hover { background: #1557b0; }
+  </style>
+</head>
+<body>
+  <h1>🚛 Generate App Icons</h1>
+  <p>Click buttons to download icons:</p>
+
+  <div class="icon-preview">
+    <canvas id="icon192" width="192" height="192"></canvas>
+    <p>192x192</p>
+  </div>
+
+  <div class="icon-preview">
+    <canvas id="icon512" width="512" height="512"></canvas>
+    <p>512x512</p>
+  </div>
+
+  <br>
+  <button onclick="downloadIcon('icon192', 'icon-192.png')">📥 Download 192px</button>
+  <button onclick="downloadIcon('icon512', 'icon-512.png')">📥 Download 512px</button>
+  <button onclick="downloadAll()">📥 Download Both</button>
+
+  <script>
+    function drawIcon(canvasId) {
+      const canvas = document.getElementById(canvasId);
+      const ctx = canvas.getContext('2d');
+      const size = canvas.width;
+      const center = size / 2;
+
+      // Background - blue gradient
+      const gradient = ctx.createLinearGradient(0, 0, size, size);
+      gradient.addColorStop(0, '#1a73e8');
+      gradient.addColorStop(1, '#1557b0');
+
+      // Rounded rectangle background
+      const radius = size * 0.2;
+      ctx.beginPath();
+      ctx.moveTo(radius, 0);
+      ctx.lineTo(size - radius, 0);
+      ctx.quadraticCurveTo(size, 0, size, radius);
+      ctx.lineTo(size, size - radius);
+      ctx.quadraticCurveTo(size, size, size - radius, size);
+      ctx.lineTo(radius, size);
+      ctx.quadraticCurveTo(0, size, 0, size - radius);
+      ctx.lineTo(0, radius);
+      ctx.quadraticCurveTo(0, 0, radius, 0);
+      ctx.closePath();
+      ctx.fillStyle = gradient;
+      ctx.fill();
+
+      // Truck emoji - draw simple truck shape
+      const scale = size / 512;
+      ctx.save();
+      ctx.translate(center, center);
+      ctx.scale(scale, scale);
+
+      // Truck body
+      ctx.fillStyle = '#ffffff';
+      // Cargo box
+      ctx.fillRect(-140, -80, 180, 120);
+      // Cabin
+      ctx.beginPath();
+      ctx.moveTo(40, -40);
+      ctx.lineTo(140, -40);
+      ctx.lineTo(140, 40);
+      ctx.lineTo(40, 40);
+      ctx.closePath();
+      ctx.fill();
+      // Window
+      ctx.fillStyle = '#1a73e8';
+      ctx.fillRect(50, -30, 80, 50);
+
+      // Wheels
+      ctx.fillStyle = '#333333';
+      ctx.beginPath();
+      ctx.arc(-80, 60, 35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(90, 60, 35, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Wheel centers
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(-80, 60, 15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(90, 60, 15, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Pin marker (location)
+      ctx.fillStyle = '#ea4335';
+      ctx.beginPath();
+      ctx.arc(-100, -60, 40, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-120, -50);
+      ctx.lineTo(-100, -10);
+      ctx.lineTo(-80, -50);
+      ctx.closePath();
+      ctx.fill();
+
+      // Pin center
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(-100, -60, 15, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    function downloadIcon(canvasId, filename) {
+      const canvas = document.getElementById(canvasId);
+      const link = document.createElement('a');
+      link.download = filename;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+    }
+
+    function downloadAll() {
+      downloadIcon('icon192', 'icon-192.png');
+      setTimeout(() => downloadIcon('icon512', 'icon-512.png'), 500);
+    }
+
+    // Generate icons on load
+    drawIcon('icon192');
+    drawIcon('icon512');
+  </script>
+</body>
+</html>
